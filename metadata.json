@@ -1,0 +1,5 @@
+{
+  "name": "律盘 (LuPan) - AI 法律助手",
+  "description": "基于 Gemini 2.5 的智能中国法律解读助手。它能简化复杂的法律术语，利用 Google 搜索准确引用具体条款，并提供可行的法律见解。",
+  "requestFramePermissions": []
+}
