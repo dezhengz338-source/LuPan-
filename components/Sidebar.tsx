@@ -87,7 +87,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeCategory, onSelectCategory, isO
         <div className="p-4 border-t border-slate-800">
           <div className="bg-slate-800/50 rounded-xl p-3">
              <p className="text-xs text-slate-400 leading-relaxed text-center">
-               基于 Gemini 2.5<br/>智能法律解读
+               基于 DeepSeek V4<br/>智能法律解读
              </p>
           </div>
         </div>

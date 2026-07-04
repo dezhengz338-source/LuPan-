@@ -150,7 +150,7 @@ const MessageList: React.FC<MessageListProps> = ({ messages, isLoading, activeCa
     const suggestions = CATEGORY_SUGGESTIONS[activeCategory] || CATEGORY_SUGGESTIONS[LegalCategory.GENERAL];
 
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 text-slate-400">
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center p-8 text-slate-400">
         <ScaleIcon className="w-24 h-24 mb-6 opacity-20 text-indigo-900" />
         <h2 className="text-2xl font-serif text-slate-700 mb-2">律盘 AI 法律助手</h2>
         <p className="text-center max-w-md mb-8">
@@ -170,7 +170,7 @@ const MessageList: React.FC<MessageListProps> = ({ messages, isLoading, activeCa
           </div>
           <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-lg text-sm text-indigo-800 flex items-start gap-2">
             <div className="mt-0.5"><FileTextIcon className="w-4 h-4"/></div>
-            <p>提示：您可以上传起诉状、合同照片、欠条图片，让我帮您分析案情、提取要素或生成证据清单。</p>
+            <p>提示：您可以上传 .docx 格式的起诉状、合同或案件材料，让我帮您分析案情、提取要素或生成证据清单。</p>
           </div>
         </div>
       </div>
@@ -178,7 +178,7 @@ const MessageList: React.FC<MessageListProps> = ({ messages, isLoading, activeCa
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-6 bg-slate-50">
+    <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-6 bg-slate-50">
       {messages.map((msg) => (
         <div
           key={msg.id}

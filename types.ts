@@ -5,10 +5,11 @@ export interface Source {
 
 export interface Attachment {
   id: string;
-  type: 'image' | 'pdf';
+  type: 'image' | 'pdf' | 'docx';
   mimeType: string;
   data: string; // Base64 string
   name: string;
+  extractedText?: string;
 }
 
 export interface Message {

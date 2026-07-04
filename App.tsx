@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react';
-import { sendMessageToGemini } from './services/geminiService';
+import * as mammoth from 'mammoth';
+import { sendMessageToDeepSeek } from './services/deepseekService';
 import { Message, LegalCategory, Attachment } from './types';
 import MessageList from './components/MessageList';
 import Sidebar from './components/Sidebar';
@@ -21,6 +22,7 @@ function App() {
   const [activeCategory, setActiveCategory] = useState<LegalCategory>(LegalCategory.GENERAL);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [uploadError, setUploadError] = useState('');
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -48,7 +50,7 @@ function App() {
     try {
       const history = messages.map(m => ({ role: m.role, content: m.content }));
       
-      const response = await sendMessageToGemini(userMessage.content, history, activeCategory, currentAttachments);
+      const response = await sendMessageToDeepSeek(userMessage.content, history, activeCategory, currentAttachments);
 
       const botMessage: Message = {
         id: (Date.now() + 1).toString(),
@@ -63,7 +65,9 @@ function App() {
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'model',
-        content: "抱歉，分析过程中出现错误。请稍后重试。",
+        content: error instanceof Error
+          ? `抱歉，分析过程中出现错误：${error.message}`
+          : "抱歉，分析过程中出现错误。请稍后重试。",
         timestamp: Date.now(),
         isError: true,
       };
@@ -84,29 +88,73 @@ function App() {
     handleSend(text);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const readAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error(`无法读取文件：${file.name}`));
+    reader.readAsDataURL(file);
+  });
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    Array.from(files).forEach((file: File) => {
-      const reader = new FileReader();
-      reader.onload = (loadEvent) => {
-        const base64 = loadEvent.target?.result as string;
+    setUploadError('');
+
+    try {
+      const selectedFiles = Array.from(files) as File[];
+      for (const file of selectedFiles) {
+        const extension = file.name.split('.').pop()?.toLowerCase();
+
+        if (extension === 'doc') {
+          throw new Error(`“${file.name}”是旧版 .doc 格式，请在 Word 中另存为 .docx 后上传。`);
+        }
+
+        if (extension === 'docx') {
+          if (file.size > 10 * 1024 * 1024) {
+            throw new Error(`“${file.name}”超过 10MB，请压缩或拆分后上传。`);
+          }
+
+          const result = await mammoth.extractRawText({
+            arrayBuffer: await file.arrayBuffer(),
+          });
+          const extractedText = result.value.trim();
+
+          if (!extractedText) {
+            throw new Error(`未能从“${file.name}”提取文字，请确认文档不是纯图片扫描件。`);
+          }
+
+          const maxCharacters = 60000;
+          const textForAnalysis = extractedText.length > maxCharacters
+            ? `${extractedText.slice(0, maxCharacters)}\n\n[文档内容较长，已截取前 ${maxCharacters} 个字符]`
+            : extractedText;
+
+          setAttachments((prev) => [...prev, {
+            id: `${Date.now()}-${Math.random()}`,
+            name: file.name,
+            mimeType: file.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            type: 'docx',
+            data: '',
+            extractedText: textForAnalysis,
+          }]);
+          continue;
+        }
+
+        const data = await readAsDataUrl(file);
         const type = file.type.includes('pdf') ? 'pdf' : 'image';
-        
-        setAttachments(prev => [...prev, {
-          id: Date.now().toString() + Math.random(),
+        setAttachments((prev) => [...prev, {
+          id: `${Date.now()}-${Math.random()}`,
           name: file.name,
           mimeType: file.type,
           type,
-          data: base64
+          data,
         }]);
-      };
-      reader.readAsDataURL(file);
-    });
-    
-    // Reset input
-    if(fileInputRef.current) fileInputRef.current.value = '';
+      }
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : '文件读取失败，请重新选择。');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const removeAttachment = (id: string) => {
@@ -148,7 +196,7 @@ function App() {
       />
 
       {/* Main Content */}
-      <div className="flex flex-col flex-1 w-full min-w-0">
+      <div className="flex flex-col flex-1 w-full min-w-0 min-h-0">
         
         {/* Header */}
         <header className="bg-white border-b border-slate-200 p-4 shadow-sm z-10 sticky top-0 flex items-center justify-between">
@@ -173,13 +221,13 @@ function App() {
               <DownloadIcon className="w-4 h-4" /> <span className="hidden sm:inline">导出记录</span>
             </button>
             <div className="text-xs text-slate-400 border border-slate-200 px-3 py-1 rounded-full bg-slate-50 hidden sm:block">
-              Gemini 2.5 Pro
+              DeepSeek V4 Pro
             </div>
           </div>
         </header>
 
         {/* Chat Area */}
-        <main className="flex-1 overflow-hidden flex flex-col relative">
+        <main className="flex-1 min-h-0 overflow-hidden flex flex-col relative">
           <MessageList 
             messages={messages} 
             isLoading={isLoading} 
@@ -188,7 +236,7 @@ function App() {
           />
           
           {/* Input & Tools Area */}
-          <div className="bg-white border-t border-slate-100 shadow-lg z-20">
+          <div className="shrink-0 bg-white border-t border-slate-100 shadow-lg z-20">
             {/* Quick Tools Toolbar */}
             <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-50 overflow-x-auto no-scrollbar bg-slate-50/50">
               <button onClick={() => handleQuickAction('analyze')} className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-indigo-100 text-indigo-700 rounded-full text-xs font-medium hover:bg-indigo-50 shadow-sm whitespace-nowrap">
@@ -233,7 +281,7 @@ function App() {
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors mb-1"
-                  title="上传案件材料 (图片/PDF)"
+                  title="上传 Word 案件材料（.docx）"
                 >
                   <PaperClipIcon className="w-5 h-5" />
                 </button>
@@ -242,7 +290,7 @@ function App() {
                   ref={fileInputRef} 
                   onChange={handleFileUpload} 
                   className="hidden" 
-                  accept="image/*,application/pdf"
+                  accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   multiple
                 />
                 
@@ -250,7 +298,7 @@ function App() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="输入案情，或上传合同/起诉状照片..."
+                  placeholder="输入案情，或上传 Word 案件材料..."
                   className="w-full bg-transparent border-none focus:ring-0 resize-none max-h-32 text-slate-700 placeholder-slate-400 py-3 pl-2"
                   rows={1}
                   style={{ minHeight: '48px' }}
@@ -267,8 +315,11 @@ function App() {
                   <SendIcon className="w-5 h-5" />
                 </button>
               </div>
+              {uploadError && (
+                <p className="text-center text-xs text-red-600 mt-2">{uploadError}</p>
+              )}
               <p className="text-center text-[10px] text-slate-400 mt-2">
-                支持上传图片与PDF。AI生成内容仅供参考，不作为法律依据。
+                支持 .docx（最大10MB）；图片与PDF需先转换为文字。AI生成内容仅供参考。
               </p>
             </div>
           </div>
